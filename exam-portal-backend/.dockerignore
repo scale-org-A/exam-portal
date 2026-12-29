@@ -1,0 +1,16 @@
+target/
+data/
+*.log
+logs/
+tmp/
+cache/
+.git
+.github
+.gitignore
+.idea/
+.vscode/
+*.iml
+.env
+.env.*
+README.md
+docs/

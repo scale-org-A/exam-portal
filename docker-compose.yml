@@ -1,0 +1,122 @@
+# Production stack for Docker / Dockploy / Hostinger VPS.
+# Copy .env.example to .env and fill in real values before running.
+#
+#   docker compose up -d --build
+#
+# Reverse proxy: none bundled on purpose. Dockploy provides its own
+# Traefik-based reverse proxy / TLS termination in front of whatever port
+# "frontend" publishes — running a second internet-facing proxy here would
+# be redundant. If deploying outside Dockploy (plain VPS), put nginx/Caddy/
+# Traefik in front of ${FRONTEND_PORT} yourself for TLS.
+name: exam-portal
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: exam-portal-db
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      MYSQL_DATABASE: ${DB_NAME:-exam-portal}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Not published to the host — only the backend reaches it, over the
+    # internal network below.
+    expose:
+      - "3306"
+    networks:
+      - internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.40"
+          memory: 768M
+
+  backend:
+    build: ./exam-portal-backend
+    container_name: exam-portal-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-UTC}
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://db:3306/${DB_NAME:-exam-portal}?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:-superadmin}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      SUPERADMIN_FIRST_NAME: ${SUPERADMIN_FIRST_NAME:-Super}
+      SUPERADMIN_LAST_NAME: ${SUPERADMIN_LAST_NAME:-Admin}
+      SUPERADMIN_PHONE: ${SUPERADMIN_PHONE:-0000000000}
+    volumes:
+      - reports_data:/app/data/mentalist-reports
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    # Reachable from "frontend" over the internal network only — not
+    # published to the host.
+    expose:
+      - "8081"
+    networks:
+      - internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.40"
+          memory: 1024M
+
+  frontend:
+    build: ./exam-portal-frontend
+    container_name: exam-portal-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-UTC}
+    # Host/Dockploy-published port -> container 8080 (nginx-unprivileged
+    # runs as non-root, so it cannot bind <1024). TLS is terminated by
+    # Dockploy's proxy (or your own) in front of this port; see the note
+    # above the services: key.
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    networks:
+      - internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 128M
+
+networks:
+  # Single internal network: db and backend are never published to the
+  # host; only "frontend" exposes a port, and only that port is meant to
+  # sit behind a reverse proxy / Dockploy.
+  internal:
+    driver: bridge
+
+volumes:
+  db_data:
+  reports_data:

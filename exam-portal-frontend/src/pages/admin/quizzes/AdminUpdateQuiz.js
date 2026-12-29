@@ -1,0 +1,269 @@
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Button, Form } from "react-bootstrap";
+import "./AdminUpdateQuiz.css";
+import swal from "sweetalert";
+import { useDispatch, useSelector } from "react-redux";
+import RoleSidebar from "../../../components/RoleSidebar";
+import FormContainer from "../../../components/FormContainer";
+import * as quizzesConstants from "../../../constants/quizzesConstants";
+import categoriesServices from "../../../services/categoriesServices";
+import "./AdminUpdateQuiz.css";
+import { fetchQuizzes, updateQuiz } from "../../../actions/quizzesActions";
+
+const AdminUpdateQuiz = () => {
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const params = useParams();
+  const quizId = params.quizId;
+
+  const oldQuiz = useSelector((state) =>
+    state.quizzesReducer.quizzes.filter((quiz) => quiz.quizId == quizId)
+  )[0];
+
+  const [title, setTitle] = useState(oldQuiz.title);
+  const [description, setDescription] = useState(oldQuiz.description);
+  const [maxMarks, setMaxMarks] = useState(oldQuiz.maxMarks);
+  const [numberOfQuestions, setNumberOfQuestions] = useState(
+    oldQuiz.numberOfQuestions
+  );
+  const [isActive, setIsActive] = useState(oldQuiz.isActive);
+  const [selectedClassId, setSelectedClassId] = useState(
+    oldQuiz.category ? oldQuiz.category.catId : null
+  );
+  const [questionsPerExam, setQuestionsPerExam] = useState(
+    oldQuiz.questionsPerExam == null ? "" : oldQuiz.questionsPerExam
+  );
+  const [randomizeQuestions, setRandomizeQuestions] = useState(
+    oldQuiz.randomizeQuestions || false
+  );
+  const [timerEnabled, setTimerEnabled] = useState(
+    oldQuiz.timerEnabled || false
+  );
+  const [timerMinutes, setTimerMinutes] = useState(
+    oldQuiz.timerMinutes == null ? "" : oldQuiz.timerMinutes
+  );
+  const [allQuestionsMandatory, setAllQuestionsMandatory] = useState(
+    oldQuiz.allQuestionsMandatory || false
+  );
+
+  const [classes, setClasses] = useState([]);
+
+  const onClickPublishedHandler = () => {
+    setIsActive(!isActive);
+  };
+
+  const onSelectClassHandler = (e) => {
+    setSelectedClassId(e.target.value);
+  };
+
+  const submitHandler = (e) => {
+    e.preventDefault();
+    if (selectedClassId === null || selectedClassId === "n/a") {
+      alert("Select a valid class!");
+      return;
+    }
+    const quiz = {
+      quizId: quizId,
+      title: title,
+      description: description,
+      isActive: isActive,
+      questionsPerExam:
+        questionsPerExam === "" ? null : Number(questionsPerExam),
+      randomizeQuestions: randomizeQuestions,
+      // Not exposed in the UI; keep whatever the quiz already had rather than
+      // silently flipping it on every edit.
+      randomizeOptions: oldQuiz.randomizeOptions || false,
+      timerEnabled: timerEnabled,
+      timerMinutes:
+        timerEnabled && timerMinutes !== "" ? Number(timerMinutes) : null,
+      allQuestionsMandatory: allQuestionsMandatory,
+      category: { catId: Number(selectedClassId) },
+    };
+    updateQuiz(dispatch, quiz).then((data) => {
+      if (data.type === quizzesConstants.UPDATE_QUIZ_SUCCESS) {
+        swal("Quiz Updated!", `${quiz.title} succesfully updated`, "success");
+        fetchQuizzes(dispatch);
+      } else {
+        swal("Quiz Not Updated!", `${quiz.title} not updated`, "error");
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (!localStorage.getItem("user")) navigate("/");
+    categoriesServices.fetchCategories().then((data) => {
+      if (Array.isArray(data)) setClasses(data);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="adminUpdateQuizPage__container">
+      <div className="adminUpdateQuizPage__sidebar">
+        <RoleSidebar />
+      </div>
+      <div className="mt-page">
+        <FormContainer>
+          <Button
+            variant="secondary"
+            className="mb-3"
+            onClick={() => navigate("/adminQuizzes")}
+          >
+            ← Back to Quizzes
+          </Button>
+          <h2 style={{ color: "var(--mt-primary)" }}>Update Quiz</h2>
+          <div className="mt-card p-4">
+          <Form onSubmit={submitHandler}>
+            <Form.Group className="my-3" controlId="title">
+              <Form.Label>Title</Form.Label>
+              <Form.Control
+                type="text"
+                placeholder="Enter Quiz Title"
+                value={title}
+                required
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                }}
+              ></Form.Control>
+            </Form.Group>
+
+            <Form.Group className="my-3" controlId="description">
+              <Form.Label>Description</Form.Label>
+              <Form.Control
+                style={{ textAlign: "top" }}
+                as="textarea"
+                rows="3"
+                type="text"
+                placeholder="Enter Quiz Description"
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                }}
+              ></Form.Control>
+            </Form.Group>
+
+            {/* <Form.Group className="my-3" controlId="maxMarks">
+              <Form.Label>Maximum Marks</Form.Label>
+              <Form.Control
+                type="number"
+                placeholder="Enter Maximum Marks"
+                value={maxMarks}
+                onChange={(e) => {
+                  setMaxMarks(e.target.value);
+                }}
+              ></Form.Control>
+            </Form.Group>
+
+            <Form.Group className="my-3" controlId="numberOfQuestions">
+              <Form.Label>Number of Questions</Form.Label>
+              <Form.Control
+                type="number"
+                placeholder="Enter Number of Questions"
+                value={numberOfQuestions}
+                onChange={(e) => {
+                  setNumberOfQuestions(e.target.value);
+                }}
+              ></Form.Control>
+            </Form.Group> */}
+
+            <Form.Group className="my-3" controlId="questionsPerExam">
+              <Form.Label>Questions per exam</Form.Label>
+              <Form.Control
+                type="number"
+                min="1"
+                placeholder="Leave blank to serve the whole pool"
+                value={questionsPerExam}
+                onChange={(e) => setQuestionsPerExam(e.target.value)}
+              ></Form.Control>
+              <Form.Text muted>
+                How many questions each student receives from this quiz's pool.
+              </Form.Text>
+            </Form.Group>
+
+            <Form.Check
+              className="my-3"
+              type="switch"
+              id="randomize-questions-switch"
+              label="Randomize question order"
+              onChange={() => setRandomizeQuestions(!randomizeQuestions)}
+              checked={randomizeQuestions}
+            />
+
+            <Form.Check
+              className="my-3"
+              type="switch"
+              id="timer-switch"
+              label="Enable exam timer"
+              onChange={() => setTimerEnabled(!timerEnabled)}
+              checked={timerEnabled}
+            />
+
+            {timerEnabled && (
+              <Form.Group className="my-3" controlId="timerMinutes">
+                <Form.Label>Timer duration (minutes)</Form.Label>
+                <Form.Control
+                  type="number"
+                  min="1"
+                  required
+                  placeholder="e.g. 30"
+                  value={timerMinutes}
+                  onChange={(e) => setTimerMinutes(e.target.value)}
+                ></Form.Control>
+                <Form.Text muted>
+                  Students must finish the exam within this time.
+                </Form.Text>
+              </Form.Group>
+            )}
+
+            <Form.Check
+              className="my-3"
+              type="switch"
+              id="mandatory-switch"
+              label="All questions mandatory"
+              onChange={() => setAllQuestionsMandatory(!allQuestionsMandatory)}
+              checked={allQuestionsMandatory}
+            />
+
+            <Form.Check
+            style={{borderColor:"#1E7A6F"}}
+              className="my-3"
+              type="switch"
+              id="publish-switch"
+              label="Publish Quiz"
+              onChange={onClickPublishedHandler}
+              checked={isActive}
+            />
+
+            <div className="my-3">
+              <label htmlFor="class-select">Choose a Class:</label>
+              <Form.Select
+                aria-label="Choose Class"
+                id="class-select"
+                value={selectedClassId || "n/a"}
+                onChange={onSelectClassHandler}
+              >
+                <option value="n/a">Choose Class</option>
+                {classes.map((c) => (
+                  <option key={c.catId} value={c.catId}>
+                    {c.title}
+                  </option>
+                ))}
+              </Form.Select>
+            </div>
+            <Button
+              className="my-5 adminUpdateQuizPage__content--button"
+              type="submit"
+              variant="primary"
+            >
+              Update
+            </Button>
+          </Form>
+          </div>
+        </FormContainer>
+      </div>
+    </div>
+  );
+};
+
+export default AdminUpdateQuiz;

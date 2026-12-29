@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+target/
+exam-portal-frontend/build/
+dist/
+.next/
+coverage/
+.cache/
+
+# Runtime data / generated reports / uploads
+exam-portal-backend/data/
+uploads/
+tmp/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment / secrets
+.env
+.env.local
+.env.production
+.env.*.local
+
+# Editor / IDE
+.idea/
+.vscode/
+*.iml
+
+# OS junk
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8"/>
+<title>Student Psychometric Assessment Report</title>
+<style>
+  head, title, style, script, meta { display: none; }
+
+  /* openhtmltopdf 1.0.10 renders CSS 2.1: no flexbox, no grid.
+     Every multi-column layout below is a table or a float. Only WinAnsi-safe
+     glyphs are used because the base-14 Helvetica face is not subsetted. */
+
+  @page {
+    size: A4;
+    /* Top margin only has to clear the running header logo, which is 14mm
+       square. 30mm was sized for an older 22mm logo and cost every page 8mm of
+       text box -- the trait sections were re-tightened twice to win that back.
+       22mm clears the 14mm logo with room to spare. */
+    margin: 22mm 16mm 16mm;
+    @bottom-left  { content: element(footerLeft); }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages);
+                    font-family: Helvetica, Arial, sans-serif; font-size: 7.5pt; color: #8A97A6; }
+    @top-right    { content: element(headerRight); }
+  }
+  @page cover { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } @top-right { content: none; } }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; color: #23303D; font-size: 10pt; line-height: 1.5; }
+
+  /* ---- design tokens ------------------------------------------------------
+     Single source of truth for the report palette, taken from the company
+     logo (navy ring + green wordmark). openhtmltopdf 1.0.10 does NOT support
+     var(), so these cannot be CSS custom properties -- this block is the
+     token reference and every rule below quotes the token name it uses.
+     Change a value here and grep the token name to update its rules.
+
+       --primary        #16365A  deep navy       headings, bars, key numbers
+       --primary-dark   #0E2440  navy shade      cover rule, closing panel
+       --secondary      #1F6B5E  brand green     eyebrows, section underline
+       --accent         #2C7A8C  teal            secondary emphasis
+       --success        #1F6B5E  green           Excellent / Strong bands
+       --warning        #B4762A  amber           Needs Improvement band
+       --danger         #9B3A34  soft red        Critical band (never alarming)
+       --text           #23303D  ink             body copy
+       --muted          #6B7A8C  slate           secondary copy
+       --faint          #8A97A6  light slate     footers, captions
+       --surface        #FFFFFF  white           cards
+       --background     #F4F7FA  mist            tinted cards, page wash
+       --line           #E3E9F0  hairline        borders
+       --track          #EDF1F6  light fill      bar tracks, pills
+     ------------------------------------------------------------------------ */
+
+  h1, h2, h3, h4 { margin: 0; font-weight: bold; color: #16365A; }
+  p { margin: 0 0 7px; }
+  .muted { color: #6B7A8C; }
+  .small { font-size: 8.5pt; }
+
+  /* ---- running header / footer ------------------------------------------ */
+  #headerRight { position: running(headerRight); font-size: 7.5pt; color: #8A97A6; text-align: right; }
+  #footerLeft  { position: running(footerLeft);  font-size: 7.5pt; color: #8A97A6; }
+  /* Small logo repeated in the top-right of every content page. The image is
+     embedded once and referenced by the running element, so this does not
+     multiply the PDF size per page. */
+  #headerRight img { width: 14mm; height: auto; }
+  #headerRight .hdr-tag { display: block; margin-top: 0.8mm; }
+
+  /* ---- cover -------------------------------------------------------------
+     Fixed vertical budget for A4 (297mm). Spacing is deliberately generous:
+     the cover is the one page that should feel empty rather than dense. */
+  .cover { page: cover; height: 297mm; width: 210mm; padding: 0 22mm; text-align: center; }
+  .cover-logo { width: 54mm; height: auto; margin: 30mm auto 0; display: block; }
+  .cover-wordmark { margin: 24mm 0 0; font-size: 26pt; letter-spacing: 3px; color: #16365A; }
+  /* Brand block: name is only printed as text when there is no logo image,
+     otherwise the logo already carries the wordmark and repeating it looks cheap. */
+  /* Both brand lines are highlighted: bold type on a tinted band, so they read
+     as one deliberate lockup rather than fading into the cover whitespace. */
+  .cover-band-row { text-align: center; margin-top: 4mm; }
+  .cover-tagline { font-size: 14pt; color: #16365A; letter-spacing: 0.6px;
+                   font-weight: bold; display: inline-block; white-space: nowrap;
+                   background: #D9EDE7; padding: 1.8mm 7mm; text-transform: uppercase; }
+  .cover-subtagline { font-size: 8pt; letter-spacing: 2px;
+                      text-transform: uppercase; color: #16365A; font-weight: bold;
+                      display: inline-block; white-space: nowrap;
+                      background: #E8ECF3; padding: 1.5mm 7mm; }
+  /* Artwork: a white-background cutout, so it carries no frame, keyline or
+     mat. Any border here would draw a box around white space and read as a
+     printing error rather than a design choice. */
+  .cover-art-plate { width: 150mm; margin: 7mm auto 0; }
+  .cover-art { display: block; width: 150mm; height: auto; margin: 0 auto; }
+  .cover-art-caption { font-size: 7.5pt; letter-spacing: 1.6px; text-transform: uppercase;
+                       color: #16365A; padding: 3mm 0 0; text-align: center; }
+  /* Short centred divider, a lighter separator than a full rule */
+  .cover-div { width: 26mm; height: 0.7mm; background: #1F6B5E; margin: 9mm auto 0; }
+  .cover h1 { font-size: 23pt; line-height: 1.28; letter-spacing: 1px; margin-top: 8mm; }
+  .cover .quote { font-size: 11pt; color: #1F6B5E; font-style: italic; margin-top: 5mm; line-height: 1.6; }
+  .cover-meta { margin-top: 13mm; border-top: 1px solid #E3E9F0; border-bottom: 1px solid #E3E9F0; padding: 6mm 0; }
+  .cover-meta table { width: 100%; }
+  .cover-meta td { text-align: center; padding: 0 3mm; }
+  .cover-meta .k { font-size: 7pt; letter-spacing: 1.5px; text-transform: uppercase; color: #8A97A6; padding-bottom: 1.6mm; }
+  .cover-meta .v { font-size: 11pt; font-weight: bold; color: #16365A; word-wrap: break-word; }
+  .cover .programme { margin-top: 7mm; font-size: 10pt; color: #6B7A8C; }
+  .cover .confidential { margin-top: 9mm; font-size: 8pt; letter-spacing: 2.5px; text-transform: uppercase; color: #8A97A6; }
+  /* Contact strip: whole block is dropped when no channel is configured */
+  .cover-contact { margin-top: 11mm; padding-top: 5mm; border-top: 1px solid #E3E9F0;
+                   font-size: 8.5pt; color: #6B7A8C; line-height: 1.75; }
+  .cover-contact .sep { color: #E3E9F0; }
+
+  /* ---- section scaffolding ----------------------------------------------
+     The masthead is a soft tinted panel with a solid accent edge, so every
+     section opens with colour instead of a hairline rule. */
+  .section { page-break-before: always; }
+  /* Masthead is a SOLID colour band with reversed type: the report read grey
+     because every page opened with a pale tint. Each theme below only swaps the
+     one background colour; the white type rules stay shared. */
+  .section-head { background: #1F6B5E; border-radius: 3mm; padding: 5mm 5.5mm;
+                  margin: 0 0 6mm; page-break-after: avoid; }
+  .section-head .eyebrow { font-size: 8pt; letter-spacing: 2px; text-transform: uppercase;
+                           color: #FFFFFF; margin-bottom: 1.5mm; }
+  .section-head h2 { font-size: 20pt; letter-spacing: 0.5px; color: #FFFFFF; }
+
+  /* ---- section colour themes ---------------------------------------------
+     Hues are taken from the company logo itself: the navy ring and green
+     wordmark, plus the icon colours around it (focus orange, empathy rose,
+     adaptability blue, creativity lime, the teal of the profile gradient).
+     The hue runs at full strength on the masthead band and the section's
+     charts, so every page opens on colour; body copy stays on white.
+
+     Band-coded score bars (.bar-fill) are deliberately NOT themed: their colour
+     already encodes the interpretation band (green strong, amber developing)
+     and recolouring them per section would destroy that meaning. Rank/share
+     charts carry no band meaning, so those DO take the section hue.
+
+     Each theme sets four things and nothing else:
+       .section-head background   the solid masthead band
+       .subhead                   colour + rule under in-page dividers
+       .cc-bar / .rbar div        chart colour (rank/share data, no band meaning)
+       .card-hd                   tinted heading strip on cards
+     ------------------------------------------------------------------------ */
+  .thm-green   .section-head { background: #1F8A6E; }
+  .thm-green   .subhead { color: #16644F; border-bottom-color: #1F8A6E; }
+  .thm-green   .cc-bar, .thm-green .chip { background: #1F8A6E; color: #FFFFFF; }
+  .thm-green .card > h3:first-child,   .thm-green .card-hd { background: #E6F5F0; color: #16644F; }
+
+  .thm-navy    .section-head { background: #16365A; }
+  .thm-navy    .subhead { color: #16365A; border-bottom-color: #16365A; }
+  .thm-navy    .cc-bar, .thm-navy .chip { background: #16365A; color: #FFFFFF; }
+  .thm-navy .card > h3:first-child,   .thm-navy .card-hd { background: #E9EFF8; color: #16365A; }
+
+  .thm-teal    .section-head { background: #1E8FA8; }
+  .thm-teal    .subhead { color: #1B7086; border-bottom-color: #1E8FA8; }
+  .thm-teal    .cc-bar, .thm-teal .chip { background: #1E8FA8; color: #FFFFFF; }
+  .thm-teal .card > h3:first-child,   .thm-teal .card-hd { background: #E4F3F7; color: #1B7086; }
+
+  .thm-blue    .section-head { background: #2F6FBF; }
+  .thm-blue    .subhead { color: #235699; border-bottom-color: #2F6FBF; }
+  .thm-blue    .cc-bar, .thm-blue .chip { background: #2F6FBF; color: #FFFFFF; }
+  .thm-blue .card > h3:first-child,   .thm-blue .card-hd { background: #E8F0FC; color: #235699; }
+
+  .thm-violet  .section-head { background: #7B4FA8; }
+  .thm-violet  .subhead { color: #5E3B82; border-bottom-color: #7B4FA8; }
+  .thm-violet  .cc-bar, .thm-violet .chip { background: #7B4FA8; color: #FFFFFF; }
+  .thm-violet .card > h3:first-child,   .thm-violet .card-hd { background: #F1EAF8; color: #5E3B82; }
+
+  .thm-rose    .section-head { background: #C43F63; }
+  .thm-rose    .subhead { color: #9B3651; border-bottom-color: #C43F63; }
+  .thm-rose    .cc-bar, .thm-rose .chip { background: #C43F63; color: #FFFFFF; }
+  .thm-rose .card > h3:first-child,   .thm-rose .card-hd { background: #FBEAEF; color: #9B3651; }
+
+  .thm-amber   .section-head { background: #E07B1E; }
+  .thm-amber   .subhead { color: #A8590F; border-bottom-color: #E07B1E; }
+  .thm-amber   .cc-bar, .thm-amber .chip { background: #E07B1E; color: #FFFFFF; }
+  .thm-amber .card > h3:first-child,   .thm-amber .card-hd { background: #FDF0E1; color: #A8590F; }
+
+  .thm-lime    .section-head { background: #6BA023; }
+  .thm-lime    .subhead { color: #4E7719; border-bottom-color: #6BA023; }
+  .thm-lime    .cc-bar, .thm-lime .chip { background: #6BA023; color: #FFFFFF; }
+  .thm-lime .card > h3:first-child,   .thm-lime .card-hd { background: #F0F6E4; color: #4E7719; }
+
+  /* The six trait sections theme themselves off their layout variant, so no
+     extra fragment parameter is needed. */
+  .thm-bars    .section-head { background: #16365A; }
+  .thm-bars .card > h3:first-child,   .thm-bars .card-hd { background: #E9EFF8; color: #16365A; }
+  .thm-tiles   .section-head { background: #2F6FBF; }
+  .thm-tiles .card > h3:first-child,   .thm-tiles .card-hd { background: #E8F0FC; color: #235699; }
+  .thm-meter   .section-head { background: #C43F63; }
+  .thm-meter .card > h3:first-child,   .thm-meter .card-hd { background: #FBEAEF; color: #9B3651; }
+  .thm-split   .section-head { background: #E07B1E; }
+  .thm-split .card > h3:first-child,   .thm-split .card-hd { background: #FDF0E1; color: #A8590F; }
+  .thm-compact .section-head { background: #7B4FA8; }
+  .thm-compact .card > h3:first-child,   .thm-compact .card-hd { background: #F1EAF8; color: #5E3B82; }
+  .thm-gauge   .section-head { background: #1E8FA8; }
+  .thm-gauge .card > h3:first-child,   .thm-gauge .card-hd { background: #E4F3F7; color: #1B7086; }
+
+  /* Coloured heading strip inside a card. Applied via :first-child rather than a
+     class so every existing card-with-a-leading-h3 gets it without touching
+     ~40 template blocks; the themes above only override its two colours.
+     Negative margins bleed the strip to the card edge, so they must track the
+     card padding -- hence the traitsec/dimpage override below. */
+  .card > h3:first-child, .card-hd {
+      background: #E6F5F0; color: #16644F; margin: -5mm -5mm 4mm; padding: 3mm 5mm;
+      border-radius: 3mm 3mm 0 0; font-size: 11pt; font-weight: bold; }
+  .traitsec .card > h3:first-child, .dimpage .card > h3:first-child, .traitsec .card-hd {
+      margin: -3.6mm -4mm 3mm; padding: 2.4mm 4mm; font-size: 10pt; }
+  .dimpage .card > h3:first-child { margin: -2.6mm -2.6mm 2.2mm; padding: 2mm 2.6mm; }
+  h3 { font-size: 12.5pt; margin-bottom: 3mm; page-break-after: avoid; }
+
+  /* One dimension's detailed write-up, sized to sit on a single page */
+  /* Dimension detail blocks FLOW; they do not each claim a page. Forcing a
+     break here meant every block spilled its last card ("Parent Tip") onto an
+     otherwise empty page -- measured at 11-16% fill across four pages. The
+     block still starts clear of the previous one via the margin, and the
+     head keeps its first card with it. */
+  .dimpage { font-size: 9pt; margin-top: 9mm; }
+  .dimpage:first-of-type { margin-top: 0; }
+  .dim-head { border-bottom: 2px solid #1F6B5E; padding-bottom: 3mm; margin-bottom: 4mm; page-break-after: avoid; }
+  .dim-head h2 { letter-spacing: 0.3px; }
+  .dimpage h3 { font-size: 10.5pt; margin-bottom: 1.4mm; }
+  .dimpage .card { padding: 2.6mm; page-break-inside: avoid; }
+  .dimpage p { margin-bottom: 2mm; line-height: 1.4; }
+  .dimpage .bar-track { margin-top: 1mm; }
+  .dimpage ul.tight li { font-size: 8.3pt; margin-bottom: 1.2mm; line-height: 1.32; }
+  .dimpage .pill { font-size: 7pt; }
+  .dimpage .tips p { font-size: 8.3pt; line-height: 1.38; }
+
+  /* Cards flow across pages by default. Forcing every card to stay whole
+     pushed long blocks onto near-empty pages; the small atomic units that
+     genuinely must not split declare it themselves below. */
+  .card { border: 1px solid #E3E9F0; border-radius: 3mm; padding: 5mm; background: #fff; }
+  .card + .card { margin-top: 4mm; }
+  .tint { background: #F4F7FA; }
+  .lead { font-size: 10.5pt; color: #3C4A5A; margin-bottom: 5mm; }
+  /* Identifying record on page 2. Fixed 25% columns so the three rows line up
+     as a grid; long values (school names) wrap inside their cell rather than
+     pushing the column widths around. */
+  .profile-grid { width: 100%; table-layout: fixed; }
+  .profile-grid td { vertical-align: top; padding: 0 3mm 4.5mm 0; }
+  .profile-grid tr:last-child td { padding-bottom: 0; }
+  .profile-grid .v { font-weight: bold; color: #16365A; word-wrap: break-word; }
+
+  /* ---- score bars -------------------------------------------------------- */
+  .bar-track { height: 3.2mm; background: #EDF1F6; border-radius: 2mm; margin-top: 1.5mm; }
+  /* Band colours run at full saturation: at the old muted values every bar in
+     the report read as the same grey-blue smudge. */
+  .bar-fill { height: 3.2mm; border-radius: 2mm; background: #2F6FBF; }
+  .b-EXCELLENT .bar-fill, .b-STRONG .bar-fill { background: #22B573; }
+  .b-AVERAGE .bar-fill { background: #2F6FBF; }
+  .b-NEEDS_IMPROVEMENT .bar-fill { background: #E8A020; }
+  .b-CRITICAL .bar-fill { background: #D9534F; }
+
+  /* Pills are solid chips, not pale tints -- they are the band legend and need
+     to be findable at a glance. */
+  .pill { font-size: 7.5pt; font-weight: bold; padding: 0.8mm 2.5mm; border-radius: 6mm;
+          background: #2F6FBF; color: #FFFFFF; }
+  .b-EXCELLENT .pill, .b-STRONG .pill { background: #22B573; color: #FFFFFF; }
+  .b-NEEDS_IMPROVEMENT .pill { background: #E8A020; color: #FFFFFF; }
+  .b-CRITICAL .pill { background: #D9534F; color: #FFFFFF; }
+
+  /* one dimension row: name | score, then bar */
+  .dim { margin-bottom: 3.4mm; page-break-inside: avoid; }
+  /* The trailing gap inside a card pushed a full profile list a millimetre past
+     the text box, which cost a whole blank page at the next section break. */
+  .card .dim:last-child, .card .gauge:last-child, .card .meter:last-child { margin-bottom: 0; }
+  .dim table { width: 100%; }
+  .dim .nm { font-size: 9.5pt; font-weight: bold; color: #23303D; }
+  .dim .sc { text-align: right; font-size: 9.5pt; font-weight: bold; color: #16365A; width: 30mm; white-space: nowrap; }
+  .dim .desc { font-size: 8.5pt; color: #6B7A8C; margin-top: 1.2mm; }
+
+  /* ---- rank cards (at a glance) ------------------------------------------
+     openhtmltopdf has no calc(), so column gaps come from cell padding and the
+     visible card is an inner div rather than a bordered cell. */
+  table.cards { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.cards > tbody > tr > td { width: 25%; vertical-align: top; padding-right: 3mm; }
+  /* Card body is tinted with the band colour and carries a solid top edge, so a
+     row of four cards reads as coloured blocks rather than four white boxes. */
+  .rankcard { border: 1px solid #E3E9F0; border-top: 2.4mm solid #2F6FBF; border-radius: 3mm;
+              padding: 4mm; background: #EEF3FC; page-break-inside: avoid; }
+  .b-EXCELLENT .rankcard, .b-STRONG .rankcard { border-top-color: #22B573; background: #E8F7F0; }
+  .b-NEEDS_IMPROVEMENT .rankcard { border-top-color: #E8A020; background: #FDF3E2; }
+  .b-CRITICAL .rankcard { border-top-color: #D9534F; background: #FBECEB; }
+  .rankcard .no { font-size: 8pt; font-weight: bold; color: #1F8A6E; letter-spacing: 1px; }
+  .rankcard .nm { font-size: 9.5pt; font-weight: bold; color: #16365A; margin-top: 1.5mm; line-height: 1.3; height: 11mm; }
+  .rankcard .pc { font-size: 17pt; font-weight: bold; color: #16365A; }
+  /* The strengths page carries only two card rows, so the cards are scaled up
+     there to fill the page instead of floating in the top third. Scoped to the
+     section: every other page still uses the compact card above. */
+  .strengthpage table.cards > tbody > tr > td { padding-right: 4mm; }
+  .strengthpage .rankcard { padding: 6mm 5mm; border-top-width: 3mm; }
+  .strengthpage .rankcard .no { font-size: 9pt; }
+  .strengthpage .rankcard .nm { font-size: 11.5pt; height: 16mm; margin-top: 2.5mm; }
+  .strengthpage .rankcard .pc { font-size: 25pt; }
+  .strengthpage .rankcard .pill { margin-top: 1.5mm; }
+
+  /* ---- trait-section variants -------------------------------------------
+     Six sections share one Thymeleaf fragment; these give each a different
+     score treatment so the report stops repeating one layout. Colours all come
+     from the band classes above, so a variant never invents its own palette. */
+
+  /* meter: full-width labelled meter per trait (--background surface) */
+  .meter { background: #EEF3FC; border: 1px solid #E3E9F0; border-left: 2.4mm solid #2F6FBF;
+           border-radius: 3mm;
+           padding: 3.5mm 4mm; margin-bottom: 3mm; page-break-inside: avoid; }
+  .b-EXCELLENT.meter, .b-STRONG.meter { border-left-color: #22B573; background: #E8F7F0; }
+  .b-NEEDS_IMPROVEMENT.meter { border-left-color: #E8A020; background: #FDF3E2; }
+  .b-CRITICAL.meter { border-left-color: #D9534F; background: #FBECEB; }
+  .meter table { width: 100%; }
+  .meter .nm { font-size: 10pt; font-weight: bold; color: #23303D; }
+  .meter .sc { text-align: right; white-space: nowrap; width: 34mm; }
+  .meter .pct { font-size: 12pt; font-weight: bold; color: #16365A; margin-right: 1.5mm; }
+  .bar-track.tall { height: 4.6mm; border-radius: 2.3mm; }
+  .bar-fill.tall  { height: 4.6mm; border-radius: 2.3mm; }
+
+  /* tiles: 2-up cards with a large number */
+  table.tiles { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.tiles > tbody > tr > td { width: 50%; vertical-align: top; padding: 0 3mm 3mm 0; }
+  .tile { border: 1px solid #E3E9F0; border-left: 2.4mm solid #2F6FBF; border-radius: 3mm;
+          padding: 4mm; background: #EEF3FC; page-break-inside: avoid; }
+  .b-EXCELLENT .tile, .b-STRONG .tile { border-left-color: #22B573; background: #E8F7F0; }
+  .b-NEEDS_IMPROVEMENT .tile { border-left-color: #E8A020; background: #FDF3E2; }
+  .b-CRITICAL .tile { border-left-color: #D9534F; background: #FBECEB; }
+  .tile table { width: 100%; }
+  .tile-nm { font-size: 9.5pt; font-weight: bold; color: #16365A; line-height: 1.3; }
+  .tile-pc { text-align: right; font-size: 15pt; font-weight: bold; color: #16365A;
+             white-space: nowrap; vertical-align: top; width: 18mm; }
+
+  /* split: leading trait pulled out above the rest */
+  .leadcard { border: 1px solid #E3E9F0; border-left: 3mm solid #22B573; border-radius: 3mm;
+              padding: 5mm; background: #E8F7F0; page-break-inside: avoid; }
+  .b-NEEDS_IMPROVEMENT.leadcard { border-left-color: #E8A020; background: #FDF3E2; }
+  .b-CRITICAL.leadcard { border-left-color: #D9534F; background: #FBECEB; }
+  .leadcard table { width: 100%; }
+  .lead-label { font-size: 7.5pt; letter-spacing: 1.5px; text-transform: uppercase; color: #1F6B5E; }
+  .lead-nm { font-size: 14pt; font-weight: bold; color: #16365A; margin-top: 1.5mm; }
+  .lead-pc { font-size: 20pt; font-weight: bold; color: #16365A; }
+
+  /* compact: denser rows for the two-column behaviour grid */
+  .dim.compact { margin-bottom: 3mm; }
+  .dim.compact .nm { font-size: 9pt; }
+  .dim.compact .sc { font-size: 9pt; width: 14mm; }
+
+  /* gauge: wide calm bars for wellbeing */
+  .gauge { margin-bottom: 4mm; page-break-inside: avoid; }
+  .gauge table { width: 100%; }
+  .gauge-nm { font-size: 9.5pt; font-weight: bold; color: #23303D; margin-bottom: 1.5mm; }
+  .gauge-sc { text-align: right; white-space: nowrap; width: 32mm; padding-left: 3mm;
+              font-size: 9.5pt; font-weight: bold; color: #16365A; }
+
+  /* ---- trait-section density ---------------------------------------------
+     The six trait sections sat at ~93% of a page and spilled their last card,
+     leaving a page holding one orphan line. Trimming the block gaps and card
+     padding pulls them back onto a single page; the trailing card also refuses
+     to split so a spill can never be a lone line again.
+
+     Re-tightened after the page top margin grew to 30mm to clear the header
+     logo: that took ~10mm off every text box and pushed the trailing card of
+     these sections onto a page of its own again. */
+  .traitsec .card { padding: 3mm 4mm; }
+  .traitsec .acard { padding: 3mm 4mm; margin-bottom: 2.4mm; }
+  .traitsec .card + .card { margin-top: 2.4mm; }
+  .traitsec table.two { margin-top: 2.4mm !important; }
+  .traitsec .card.tint { margin-top: 2.4mm !important; }
+  .traitsec .whathelps { margin-top: 2.4mm !important; page-break-inside: avoid; }
+  .traitsec ul.tight li { margin-bottom: 1.2mm; line-height: 1.34; }
+  .traitsec .meter { padding: 2.4mm 4mm; margin-bottom: 1.8mm; }
+  .traitsec .gauge { margin-bottom: 2.4mm; }
+  .traitsec .dim { margin-bottom: 2.8mm; }
+  .traitsec .card > h3:first-child { margin: -3mm -4mm 2.4mm; padding: 2mm 4mm; }
+
+  /* ---- accent cards ------------------------------------------------------
+     Tinted panel with a thick coloured left edge. Accents rotate so a run of
+     cards reads as distinct blocks instead of one grey wall. Colours stay
+     inside the brand tokens (navy / green / teal / amber), not the reference
+     document's palette. */
+  .acard { border-radius: 3mm; padding: 4.5mm 5mm; margin-bottom: 4mm;
+           border-left: 2.4mm solid #16365A; background: #F4F7FA;
+           page-break-inside: avoid; }
+  .acard h3 { font-size: 11.5pt; margin-bottom: 2mm; color: #16365A; }
+  .acard p:last-child { margin-bottom: 0; }
+  .acard .val { font-size: 15pt; font-weight: bold; color: #16365A; }
+  .acard-1 { border-left-color: #2F6FBF; background: #EAF1FC; }
+  .acard-1 h3, .acard-1 .val { color: #235699; }
+  .acard-2 { border-left-color: #22B573; background: #E7F7EF; }
+  .acard-2 h3, .acard-2 .val { color: #16764C; }
+  .acard-3 { border-left-color: #1E8FA8; background: #E4F3F7; }
+  .acard-3 h3, .acard-3 .val { color: #1B7086; }
+  .acard-4 { border-left-color: #E07B1E; background: #FDF1E3; }
+  .acard-4 h3, .acard-4 .val { color: #A8590F; }
+
+  /* ---- ranked bar chart --------------------------------------------------
+     Label column right-aligned, rounded pill bar, value at the far right.
+     A table (not flex) because openhtmltopdf renders CSS 2.1. */
+  table.rank { width: 100%; border-collapse: collapse; }
+  table.rank td { padding: 1.1mm 0; vertical-align: middle; }
+  table.rank td.lb { width: 52mm; text-align: right; padding-right: 3mm;
+                     font-size: 8.5pt; font-weight: bold; color: #23303D; }
+  table.rank td.vl { width: 14mm; text-align: right; padding-left: 2.5mm;
+                     font-size: 9pt; font-weight: bold; color: #1F6B5E; white-space: nowrap; }
+  .rbar { height: 3.6mm; background: #EDF1F6; border-radius: 1.8mm; }
+  .rbar div { height: 3.6mm; border-radius: 1.8mm; background: #22B573; }
+  /* Leading rows get a deeper shade of the same hue so the top reads first */
+  .rank .top div { background: #16764C; }
+  table.rank td.vl { color: #16764C; }
+
+  /* ---- column chart ------------------------------------------------------
+     Vertical bars for a whole dimension group, giving the profile pages a
+     visual centrepiece instead of another stack of horizontal bars.
+
+     Built from a table because openhtmltopdf renders CSS 2.1: no flexbox, no
+     grid. Each column is a fixed-height plot cell with the bar bottom-aligned
+     inside it, so the bar heights are directly comparable across columns.
+     A true line chart would need inline SVG, which needs the Batik
+     svg-support module this project does not ship -- a column chart carries
+     the same comparison without a new dependency. */
+  .colchart { margin: 2mm 0 0; page-break-inside: avoid; }
+  table.cc { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.cc td { vertical-align: bottom; padding: 0 1mm; text-align: center; }
+  /* Fixed plot height: the bar is a bottom-anchored block inside it. */
+  .cc-plot { height: 32mm; position: relative; }
+  .cc-bar { position: absolute; bottom: 0; left: 12%; width: 76%;
+            background: #16365A; border-radius: 1mm 1mm 0 0; }
+  /* The whole chart takes the section hue; the top-3 columns are distinguished
+     by their value label, not by a second colour that fought the theme. */
+  .cc-val { font-size: 7pt; font-weight: bold; color: #16365A; padding-bottom: 1mm; }
+  .cc-top .cc-val { font-size: 7.5pt; }
+  .cc-axis { border-top: 1px solid #E3E9F0; }
+  .cc-lbl { font-size: 6.5pt; color: #6B7A8C; padding-top: 1.4mm; line-height: 1.2;
+            word-wrap: break-word; }
+
+  /* ---- chips -------------------------------------------------------------
+     Tag pills used for career roles / subjects, grouped under a small label. */
+  .chipgroup { margin-bottom: 3mm; }
+  .chipgroup .glabel { font-size: 9pt; font-weight: bold; color: #16365A; margin-bottom: 1.8mm; }
+  .chip { display: inline-block; font-size: 7.5pt; padding: 1mm 2.6mm; margin: 0 1.6mm 1.6mm 0;
+          border-radius: 5mm; background: #EFF6F4; color: #1F6B5E; }
+  .chip-alt { background: #F1F5FA; color: #16365A; }
+
+  /* ---- RIASEC theory cards ----------------------------------------------
+     Solid colour panel carrying the letter, with a white inner card for the
+     copy. One colour per Holland letter, fixed by convention (the same six
+     hues the model is normally printed in), so the letter is recognisable
+     across reports. Table layout, not flex: openhtmltopdf renders CSS 2.1. */
+  .rcard { border-radius: 3mm; padding: 3mm; margin-bottom: 3.5mm; background: #6B7A8C;
+           page-break-inside: avoid; }
+  .rcard table { width: 100%; }
+  .rcard .rl { width: 26mm; text-align: center; vertical-align: middle; color: #FFFFFF; }
+  .rcard .rl .letter { font-size: 26pt; font-weight: bold; line-height: 1.1; }
+  .rcard .rl .rname { font-size: 6.5pt; letter-spacing: 1.2px; text-transform: uppercase; }
+  .rcard .rbody { background: #FFFFFF; border-radius: 2mm; padding: 3mm 3.5mm; }
+  .rcard .rbody ul.tight li { font-size: 8pt; margin-bottom: 1.2mm; line-height: 1.35; }
+  .rcard .rsc { text-align: right; font-size: 9.5pt; font-weight: bold; margin-bottom: 1.5mm; }
+  .ri-R { background: #8D7B6A; } .ri-R .rsc { color: #6E5F51; }
+  .ri-I { background: #2C9FB3; } .ri-I .rsc { color: #1F7686; }
+  .ri-A { background: #E8801F; } .ri-A .rsc { color: #B36117; }
+  .ri-S { background: #3F76BF; } .ri-S .rsc { color: #2F5990; }
+  .ri-E { background: #9C3A96; } .ri-E .rsc { color: #782C74; }
+  .ri-C { background: #82A83A; } .ri-C .rsc { color: #62802B; }
+  /* Summary row: letter chip + name + score, two per row */
+  .rsum { border: 1px solid #E3E9F0; border-radius: 5mm; padding: 1.6mm 3mm; margin-bottom: 2.5mm; }
+  .rsum table { width: 100%; }
+  .rsum .rtag { border-radius: 5mm; padding: 1mm 3mm; color: #FFFFFF; font-size: 7.5pt;
+                font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
+  .rsum .rval { text-align: right; width: 16mm; font-size: 11pt; font-weight: bold; color: #16365A; }
+  .domain { border: 1px solid #E3E9F0; border-top: 2.4mm solid #E8801F; border-radius: 3mm;
+            padding: 4mm 4.5mm; page-break-inside: avoid; }
+  .domain .dlabel { font-size: 8pt; font-weight: bold; letter-spacing: 1.5px;
+                    text-transform: uppercase; color: #B36117; margin-bottom: 2mm; }
+  .domain .dcode { font-size: 10.5pt; font-weight: bold; color: #16365A; line-height: 1.6; }
+
+  /* ---- callout ----------------------------------------------------------- */
+  .callout { border: 1px solid #B7E5CE; border-left: 2.4mm solid #22B573;
+             background: #E7F7EF; border-radius: 3mm; padding: 4mm 4.5mm;
+             page-break-inside: avoid; }
+  .callout .clabel { font-size: 8pt; font-weight: bold; letter-spacing: 1.5px;
+                     text-transform: uppercase; color: #16764C; margin-bottom: 2mm; }
+
+  /* ---- subhead with a coloured rule (reference-style section divider) ----- */
+  .subhead { font-size: 11.5pt; font-weight: bold; color: #16365A;
+             border-bottom: 1.2mm solid #1F6B5E; padding-bottom: 2mm;
+             margin: 7mm 0 4mm; page-break-after: avoid; }
+
+  /* ---- generic 2-col table ---------------------------------------------- */
+  table.two { width: 100%; border-collapse: collapse; }
+  table.two > tbody > tr > td { width: 50%; vertical-align: top; padding: 0 2mm 0 0; }
+
+  table.scale { width: 100%; border-collapse: collapse; margin-top: 3mm; }
+  table.scale td { padding: 2.5mm 3mm; border-bottom: 1px solid #EDF1F6; font-size: 9pt; }
+  table.scale td.rg { width: 22mm; font-weight: bold; color: #16365A; }
+  table.scale td.lb { width: 38mm; }
+
+  ul.tight { margin: 0; padding-left: 4.5mm; }
+  ul.tight li { margin-bottom: 2mm; font-size: 9pt; line-height: 1.45; }
+
+  .swot { width: 100%; border-collapse: separate; border-spacing: 3mm; }
+  .swot td { width: 50%; vertical-align: top; padding: 4mm; border-radius: 3mm; page-break-inside: avoid; }
+  /* Solid colour headers on each quadrant: the four pale panels used to read as
+     one grey block on the page. */
+  .swot td { border: 1px solid #E3E9F0; }
+  .swot .s { background: #E7F7EF; border-top: 2.4mm solid #22B573; }
+  .swot .w { background: #FDF3E2; border-top: 2.4mm solid #E8A020; }
+  .swot .o { background: #EAF1FC; border-top: 2.4mm solid #2F6FBF; }
+  .swot .t { background: #FBECEB; border-top: 2.4mm solid #D9534F; }
+  .swot h4 { font-size: 10pt; margin-bottom: 2.5mm; }
+
+  .step { border-left: 2.4mm solid #22B573; background: #F7FBF9; border-radius: 0 3mm 3mm 0;
+          padding: 3.5mm 4mm; margin-bottom: 4mm; page-break-inside: avoid; }
+  .step .no { font-size: 8pt; font-weight: bold; letter-spacing: 1.5px; color: #16764C; }
+  .step h4 { font-size: 11pt; margin: 1mm 0 2mm; }
+
+  .career { margin-bottom: 4mm; page-break-inside: avoid; }
+  .career table { width: 100%; }
+  .career .fld { font-size: 10pt; font-weight: bold; color: #16365A; }
+  .career .st { text-align: right; width: 26mm; }
+  /* Rating dots are drawn, not typed: the base-14 Helvetica face has no
+     WinAnsi glyph for a filled circle and would render as "#". */
+  .dot { display: inline-block; width: 2.2mm; height: 2.2mm; border-radius: 50%;
+         background: #B4762A; margin-left: 1mm; }
+  .dot-off { background: #E3E9F0; }
+
+  .closing { page-break-before: always; text-align: center; padding-top: 55mm; }
+  .closing .big { font-size: 21pt; color: #16365A; line-height: 1.35; letter-spacing: 0.5px; }
+  .closing .sub { font-size: 11pt; color: #1F6B5E; margin-top: 8mm; line-height: 1.7; }
+  .closing-logo { width: 34mm; height: auto; margin: 26mm auto 0; display: block; }
+
+  .reslabel { font-size: 9.5pt; color: #16365A; margin: 0 0 1.5mm; }
+  .reslabel + ul.tight { margin-bottom: 3mm; }
+  .disclaimer { font-size: 7.5pt; color: #8A97A6; line-height: 1.5; margin-top: 8mm; }
+
+  /* Signature block. A float here used to escape its parent and ride down onto
+     the @page footer; a table keeps both columns in normal flow so the box has
+     a real height, and page-break-inside stops it splitting across the fold. */
+  .signature-row { margin-top: 10mm; padding-top: 3mm; border-top: 1px solid #E3E9F0;
+                   font-size: 9pt; color: #6B7A8C; page-break-inside: avoid; }
+  .signature-row table { width: 100%; }
+  .signature-row td { vertical-align: bottom; }
+  .signature-row td.right { text-align: right; }
+  .signature-row .sig-label { font-size: 7pt; letter-spacing: 1.2px; text-transform: uppercase;
+                              color: #8A97A6; padding-bottom: 1.5mm; }
+  .signature-row .sig-name { font-size: 10pt; font-weight: bold; color: #16365A; }
+  /* Ruled line the counsellor signs on, then a clear gap before the page footer */
+  .signature-row .sig-line { border-bottom: 1px solid #8A97A6; height: 9mm; width: 55mm; }
+  .signature-after { height: 6mm; }
+</style>
+</head>
+<body>
+
+<!-- running header/footer sources: rendered into the @page margin boxes -->
+<!-- Logo only: the section title already sits top-left on every page, so a
+     second line of text here just crowds it. Falls back to the report name
+     when no logo is configured. -->
+<div id="headerRight">
+  <img th:if="${companyLogo}" th:src="${companyLogo}" alt=""/>
+  <span class="hdr-tag" th:unless="${companyLogo}" th:text="${reportTitle}">Psychometric &amp; Mental Skill Assessment Report</span>
+</div>
+<div id="footerLeft">
+  <span th:text="${brand.name} ?: 'The Mentalist'">The Mentalist</span>
+  &#183; Confidential Student Assessment Report
+  &#183; <span th:text="${reportNumber}">Report ID</span>
+</div>
+
+<!-- ============================ 1. COVER ============================ -->
+<div class="cover">
+  <!-- The logo already contains the wordmark, so the text name is the fallback,
+       not a duplicate of it. -->
+  <img class="cover-logo" th:if="${companyLogo}" th:src="${companyLogo}" alt="Company logo"/>
+  <div class="cover-wordmark" th:unless="${companyLogo}"
+       th:text="${brand.name} ?: 'THE MENTALIST'">THE MENTALIST</div>
+
+  <!-- Each band needs its own block line, otherwise the two inline-block
+       highlights sit side by side and the first one wraps. -->
+  <div class="cover-band-row" th:if="${brand.tagline}">
+    <span class="cover-tagline" th:text="${brand.tagline}">Guiding Minds. Shaping Futures</span>
+  </div>
+  <div class="cover-band-row" th:if="${brand.subTagline}">
+    <span class="cover-subtagline" th:text="${brand.subTagline}">Empowering the New Generation</span>
+  </div>
+
+  <div class="cover-div"></div>
+
+  <h1 th:text="${reportTitle}">PSYCHOMETRIC &amp; MENTAL SKILL ASSESSMENT REPORT</h1>
+  <div class="quote">&#8220;Understanding Your Strengths,<br/>Interests &amp; Growth Potential&#8221;</div>
+
+  <!-- Cover artwork, framed as a plate with a caption so it reads as part of
+       the design. Student/class/date/report-id are not repeated here: they
+       already open the "Report at a Glance" section on the next page. -->
+  <div class="cover-art-plate" th:if="${coverImage}">
+    <img class="cover-art" th:src="${coverImage}" alt=""/>
+    <div class="cover-art-caption">Every question is the start of a direction</div>
+  </div>
+
+  <!-- Hidden entirely when no contact channel is configured -->
+  <div class="cover-contact" th:if="${brand.hasContact}">
+    <span th:if="${brand.address}" th:text="${brand.address}">Address</span>
+    <div>
+      <!-- SpEL will not coerce a String to boolean inside `and`, so separators
+           test emptiness explicitly rather than relying on truthiness. -->
+      <span th:if="${brand.phone}" th:text="${brand.phone}">Phone</span>
+      <span class="sep" th:if="${!#strings.isEmpty(brand.phone) and !#strings.isEmpty(brand.email)}"> &#124; </span>
+      <span th:if="${brand.email}" th:text="${brand.email}">Email</span>
+    </div>
+    <div>
+      <span th:if="${brand.website}" th:text="${brand.website}">Website</span>
+      <span class="sep" th:if="${!#strings.isEmpty(brand.website) and !#strings.isEmpty(brand.instagram)}"> &#124; </span>
+      <span th:if="${brand.instagram}" th:text="${brand.instagram}">Instagram</span>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 2. YOUR REPORT AT A GLANCE ==================== -->
+<div class="section thm-navy">
+  <div class="section-head">
+    <div class="eyebrow">Executive Summary</div>
+    <h2>Your Report at a Glance</h2>
+  </div>
+
+  <!-- Full identifying record. The assembler populates every StudentProfile
+       field, so all of them print here rather than the four this page used to
+       show; a blank stays as "-" so the grid never loses its alignment. -->
+  <div class="card tint">
+    <table class="profile-grid">
+      <tr>
+        <td><div class="small muted">STUDENT</div><div class="v" th:text="${profile.studentName} ?: '-'">-</div></td>
+        <td><div class="small muted">PARENT / GUARDIAN</div><div class="v" th:text="${profile.guardianName} ?: '-'">-</div></td>
+        <td><div class="small muted">GENDER</div><div class="v" th:text="${profile.gender} ?: '-'">-</div></td>
+        <td><div class="small muted">AGE</div><div class="v" th:text="${profile.age} ?: '-'">-</div></td>
+      </tr>
+      <tr>
+        <td><div class="small muted">DATE OF BIRTH</div><div class="v" th:text="${profile.dob} ?: '-'">-</div></td>
+        <td><div class="small muted">CLASS</div><div class="v" th:text="${profile.className} ?: '-'">-</div></td>
+        <td><div class="small muted">SCHOOL</div><div class="v" th:text="${profile.school} ?: '-'">-</div></td>
+        <td><div class="small muted">CITY</div><div class="v" th:text="${profile.city} ?: '-'">-</div></td>
+      </tr>
+      <tr>
+        <td><div class="small muted">ASSESSMENT</div><div class="v" th:text="${profile.subjectName} ?: '-'">-</div></td>
+        <td><div class="small muted">ASSESSMENT DATE</div><div class="v" th:text="${assessmentDate} ?: '-'">-</div></td>
+        <!-- Report ID moved off the cover; it belongs with the identifying row. -->
+        <td><div class="small muted">REPORT ID</div><div class="v" th:text="${reportNumber} ?: '-'">-</div></td>
+        <td><div class="small muted">COUNSELLOR</div><div class="v" th:text="${profile.counsellorName} ?: '-'">-</div></td>
+      </tr>
+    </table>
+  </div>
+
+  <div th:if="${classGuidance}" class="card" style="margin-top:4mm;">
+    <h3 th:text="${classGuidance.stageTitle}">Stage</h3>
+    <p class="small" style="margin:0;" th:text="${classGuidance.stageFocus}">Focus for this class.</p>
+  </div>
+
+  <!-- Key strengths / areas to develop are NOT here: they open the report body
+       on their own page, after the parents' letter. This page stays the
+       identifying summary. -->
+</div>
+
+<!-- ==================== 2b. MESSAGE TO PARENTS ====================
+     Placed immediately after the executive summary: parents read the letter
+     before any scores, so it frames the numbers rather than trailing them.
+     Fixed editorial copy supplied by the client, not generated content: it is
+     the same letter in every report, so it lives in the template rather than
+     in report-content.json (which holds per-report variable copy). Only the
+     sign-off tracks the configured brand name. -->
+<div class="section thm-rose">
+  <div class="section-head">
+    <div class="eyebrow">A Letter Before You Read On</div>
+    <h2>Message to Parents</h2>
+  </div>
+
+  <p class="lead">Dear Parents,</p>
+
+  <div class="callout">
+    <div class="clabel">Every child is unique</div>
+    <p style="margin:0;">Academic marks tell only a small part of your child&#8217;s story. Their confidence,
+       emotional strength, personality, decision-making ability, communication skills, learning style
+       and career interests play an equally important role in future success.</p>
+  </div>
+
+  <p style="margin-top:5mm;">This report has been prepared after a scientific psychometric assessment
+     to help you understand your child&#8217;s strengths and the areas that need support.</p>
+
+  <div class="card">
+    <h3>Please Remember</h3>
+    <ul class="tight">
+      <li>There are no &#8220;good&#8221; or &#8220;bad&#8221; personalities.</li>
+      <li>Every child has unique abilities.</li>
+      <li>The purpose of this report is not to judge, but to guide.</li>
+      <li>With proper guidance, every child can become successful.</li>
+    </ul>
+  </div>
+
+  <div class="acard acard-2" style="margin-top:4mm;">
+    <h3>How to Use It</h3>
+    <p style="margin:0;">We encourage parents to discuss this report positively with their child and to
+       use it as a roadmap for future growth.</p>
+  </div>
+
+  <p class="disclaimer" style="margin-top:6mm;">This report is not for medical use. It is an educational
+     guidance tool and is not a clinical or medical diagnosis.</p>
+
+  <div class="signature-row">
+    <table>
+      <tr>
+        <td>
+          <div class="sig-label">Warm Regards</div>
+          <div class="sig-name" th:text="${brand.name} ?: 'The Mentalist'">The Mentalist</div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- ==================== 2c. YOUR KEY STRENGTHS ====================
+     Opens the report body on its own page. Split out of the executive summary
+     so the strengths get room to breathe instead of sharing the identifying
+     page, and so the body starts on a positive note before the interest
+     types. Same atAGlance data as before; nothing is recomputed. -->
+<div class="section thm-green strengthpage" th:if="${atAGlance}">
+  <div class="section-head">
+    <div class="eyebrow">Where You Are Strongest</div>
+    <h2>Your Key Strengths</h2>
+  </div>
+
+  <p class="lead">These are the four areas where you scored highest across the whole assessment.
+     They are your natural advantages &#8212; the abilities you already rely on without much effort,
+     and the ones worth building your subject choices, projects and career exploration around.</p>
+
+  <table class="cards">
+    <tr>
+      <td th:each="i : ${#numbers.sequence(0, 3)}"
+          th:with="s=${i &lt; atAGlance.keyStrengths.size()} ? ${atAGlance.keyStrengths[i]} : null"
+          th:classappend="${s != null} ? 'b-' + ${s.interpretationBand} : ''">
+        <div class="rankcard" th:if="${s != null}">
+          <div class="no" th:text="${i &lt; 9} ? '0' + ${i + 1} : ${i + 1}">01</div>
+          <div class="nm" th:text="${s.dimensionName}">Dimension</div>
+          <div class="pc" th:text="${#numbers.formatDecimal(s.percentage, 1, 0)} + '%'">0%</div>
+          <div><span class="pill" th:text="${s.interpretationLabel}">Strong</span></div>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <h3 style="margin-top:10mm;">Areas to Develop</h3>
+
+  <!-- Always four fixed columns so both card rows line up, empty cells included. -->
+  <table class="cards">
+    <tr>
+      <td th:each="i : ${#numbers.sequence(0, 3)}"
+          th:with="a=${i &lt; atAGlance.areasToDevelop.size()} ? ${atAGlance.areasToDevelop[i]} : null"
+          th:classappend="${a != null} ? 'b-' + ${a.interpretationBand} : ''">
+        <div class="rankcard" th:if="${a != null}">
+          <div class="no" th:text="${i &lt; 9} ? '0' + ${i + 1} : ${i + 1}">01</div>
+          <div class="nm" th:text="${a.dimensionName}">Dimension</div>
+          <div class="pc" th:text="${#numbers.formatDecimal(a.percentage, 1, 0)} + '%'">0%</div>
+          <div><span class="pill" th:text="${a.interpretationLabel}">Developing</span></div>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="acard acard-2" style="margin-top:10mm;">
+    <h3>How to read these numbers</h3>
+    <p style="margin:0;">Each percentage shows how strongly that ability came through in your answers,
+       not a mark out of a hundred and not a comparison against your classmates. A high score means the
+       trait is already working for you; a lower one simply means there is room to grow. Nothing here is
+       fixed &#8212; every one of these areas responds to practice.</p>
+  </div>
+</div>
+
+<!-- ==================== 2d. R.I.A.S.E.C ANALYSIS ====================
+     Holland-model read-out of the RIASEC dimension group, placed directly
+     after the key strengths because the interest types frame everything that
+     follows. The scores are the same ones the dimension group section prints
+     later; nothing is recomputed here. Types are listed in theory order
+     (R I A S E C) with fixed descriptive copy. The whole section disappears
+     when the assessment carried no RIASEC dimensions. -->
+<div th:with="rgs=${dimensionGroups == null} ? null : ${dimensionGroups.?[type == 'RIASEC']}">
+<div th:if="${rgs != null and !rgs.isEmpty()}" th:with="rg=${rgs[0]}" class="section thm-amber">
+  <div class="section-head">
+    <div class="eyebrow">Your Interest Types</div>
+    <h2>R.I.A.S.E.C Analysis</h2>
+  </div>
+
+  <p class="lead">Holland Codes describe six interest types &#8212; Realistic, Investigative, Artistic,
+     Social, Enterprising and Conventional. Most people are a blend of several. Recognising your leading
+     types helps you understand which kinds of work and study are likely to feel natural to you.</p>
+
+  <!-- Score summary, two per row, in theory order -->
+  <table class="two">
+    <tr>
+      <td th:each="col : ${#numbers.sequence(0, 1)}">
+        <div th:each="d,di : ${rg.dimensions.?[dimensionCode != null]}" th:if="${di.index % 2 == col}"
+             class="rsum">
+          <table>
+            <tr>
+              <td style="width:32mm;">
+                <span class="rtag" th:classappend="'ri-' + ${d.dimensionCode}" th:text="${d.dimensionName}">Type</span>
+              </td>
+              <!-- No score printed: RIASEC reports preference, not ability, and a
+                   percentage invites reading it as a mark. Order carries the signal. -->
+              <td class="rval"></td>
+            </tr>
+          </table>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="domain" style="margin-top:2mm;" th:if="${rg.top != null and !rg.top.isEmpty()}">
+    <div class="dlabel">Domain Code</div>
+    <div class="dcode">
+      <span th:each="t,ti : ${rg.top}" th:if="${ti.index &lt; 3}">
+        <span th:text="${t.dimensionCode}">R</span>&#160;(<span th:text="${t.dimensionName}">Realistic</span>)<span th:if="${ti.index &lt; 2 and ti.index &lt; rg.top.size() - 1}">&#160;&#183;&#160;</span>
+      </span>
+    </div>
+    <p class="small muted" style="margin:2mm 0 0;">Your three leading interest types, strongest first.</p>
+  </div>
+
+  <!-- The six types. Copy is fixed theory, identical in every report, so it is
+       held in this map rather than in the content JSON (which holds per-report
+       wording). Keys are the seeded dimension codes from V26. -->
+  <div class="subhead">The Six Interest Types</div>
+  <div th:with="rt=${ {
+        'R' : {'per':'Realistic types tend to be practical, genuine and hands-on. They like action and visible results.',
+               'val':'Common sense, pragmatism and effort.',
+               'apt':'Dexterity, comfort with technical tasks, mechanical reasoning and physical stamina.',
+               'lrn':'Learns through a concrete, practical approach by applying examples.',
+               'env':'Settings that allow concrete results, technical equipment or work on site.'},
+        'I' : {'per':'Investigative types tend to be curious about everything. They are precise, intellectual and have a scientific mindset.',
+               'val':'Intellectual curiosity, critical thinking and logic.',
+               'apt':'Research, logical reasoning, learning and analytical capability.',
+               'lrn':'Learns by theory and systematic research.',
+               'env':'Changing, thought-oriented settings that favour expertise over speed.'},
+        'A' : {'per':'Artistic types tend to be intuitive, creative, idealistic and independent. They are attuned to art and aesthetics.',
+               'val':'Beauty, originality, imagination and freedom.',
+               'apt':'Creativity, artistic expression and intuition.',
+               'lrn':'Learns by intuition and by experimenting.',
+               'env':'Nonconformist settings with informal communication that require creativity.'},
+        'S' : {'per':'Social types are generally patient, understanding and attentive to others. They tend to be kind, warm and welcoming.',
+               'val':'Altruism, cooperation and generosity.',
+               'apt':'Empathy, listening and communication.',
+               'lrn':'Learns by sharing with others and by working as a team.',
+               'env':'Social settings that encourage personal contact and collaboration.'},
+        'E' : {'per':'Enterprising types tend to be open, dynamic, assertive and entrepreneurial.',
+               'val':'Initiative, status and healthy competition.',
+               'apt':'Initiative, and the ability to lead and motivate others.',
+               'lrn':'Learns by doing and by putting themselves into the action.',
+               'env':'Competitive settings where they can take initiative and move quickly.'},
+        'C' : {'per':'Conventional types tend to be meticulous, organised and methodical, and rather reserved.',
+               'val':'Accuracy, stability and efficiency.',
+               'apt':'Data analysis, attention to detail and the ability to work with numbers.',
+               'lrn':'Learns by following rules, instructions and established procedures.',
+               'env':'Structured settings where rules and procedures are clearly defined.'}
+      } }">
+    <div th:each="d : ${rg.dimensions}" th:if="${rt.containsKey(d.dimensionCode)}"
+         class="rcard" th:classappend="'ri-' + ${d.dimensionCode}"
+         th:with="c=${rt[d.dimensionCode]}">
+      <table>
+        <tr>
+          <td class="rl">
+            <div class="letter" th:text="${d.dimensionCode}">R</div>
+            <div class="rname" th:text="${d.dimensionName}">Realistic</div>
+          </td>
+          <td>
+            <div class="rbody">
+              <ul class="tight">
+                <li><strong>Personality. </strong><span th:text="${c.per}">-</span></li>
+                <li><strong>Values. </strong><span th:text="${c.val}">-</span></li>
+                <li><strong>Potential aptitudes. </strong><span th:text="${c.apt}">-</span></li>
+                <li><strong>Learning style. </strong><span th:text="${c.lrn}">-</span></li>
+                <li><strong>Environment. </strong><span th:text="${c.env}">-</span></li>
+              </ul>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <p class="small muted" style="margin-top:3mm;">These types describe preferences, not ability. A lower
+     score simply means that kind of work appeals to you less at the moment.</p>
+</div>
+</div>
+
+<!-- The interest group belongs beside the R.I.A.S.E.C pages it expands on, so
+     it is pulled out of the group run further down and printed here. -->
+<th:block th:each="g,gi : ${dimensionGroups}" th:if="${g.type == 'RIASEC'}">
+  <div th:replace="~{report/fragments :: dimensionGroupSection(${g}, ${gi.index})}"></div>
+</th:block>
+
+<!-- ==================== 3. HOW TO READ YOUR REPORT ==================== -->
+<div class="section thm-teal">
+  <div class="section-head">
+    <div class="eyebrow">Before You Begin</div>
+    <h2>How to Read Your Report</h2>
+  </div>
+
+  <p class="lead" th:text="${howToReadContent?.intro}">Your scores are not marks or grades.</p>
+
+  <table class="two">
+    <tr>
+      <td>
+        <div class="card">
+          <h3>What a higher score means</h3>
+          <p class="small" style="margin:0;" th:text="${howToReadContent?.higherMeans}">-</p>
+        </div>
+      </td>
+      <td>
+        <div class="card tint">
+          <h3>What a lower score means</h3>
+          <p class="small" style="margin:0;" th:text="${howToReadContent?.lowerMeans}">-</p>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="card" style="margin-top:4mm;" th:if="${howToReadContent != null and howToReadContent.cautions != null}">
+    <h3>Please Keep in Mind</h3>
+    <ul class="tight"><li th:each="c : ${howToReadContent.cautions}" th:text="${c}">-</li></ul>
+  </div>
+
+  <h3 style="margin-top:7mm;">The Interpretation Scale</h3>
+  <table class="scale">
+    <tr th:each="b : ${bandScale}" th:classappend="'b-' + ${b.band}">
+      <td class="rg" th:text="${b.range}">0-39</td>
+      <td class="lb"><span class="pill" th:text="${b.label}">Band</span></td>
+      <td>
+        <div class="bar-track">
+          <div class="bar-fill" th:style="'width:' + ${b.to} + '%'"></div>
+        </div>
+      </td>
+    </tr>
+  </table>
+  <p class="small muted" style="margin-top:4mm;">The same scale is used everywhere in this report.</p>
+</div>
+
+<!-- ============ 3b. YOUR LEARNING STYLE + HOW STRENGTHS WORK TOGETHER ============ -->
+<div class="section thm-green" th:if="${synthesis != null and synthesis.personalProfile != null}">
+  <div class="section-head">
+    <div class="eyebrow">Written for You</div>
+    <h2>Your Learning Style</h2>
+  </div>
+
+  <div class="card tint">
+    <p style="margin:0;" th:text="${synthesis.personalProfile}">Personalised narrative.</p>
+  </div>
+
+  <div th:if="${synthesis.strengthsTogether != null}">
+    <h3 style="margin-top:7mm;">How Your Strengths Work Together</h3>
+    <div class="card">
+      <p style="margin:0;" th:text="${synthesis.strengthsTogether}">Cross-dimension narrative.</p>
+    </div>
+  </div>
+
+  <!-- The two modality pairs read off the same learningStyle traits the
+       "How You Learn Best" page uses, so the two pages can never disagree.
+       Selection expressions rather than a lookup helper: four fixed names. -->
+  <div th:if="${learningStyle != null and learningStyle.traits != null
+                and learningStyle.traits.?[name == 'Visual' or name == 'Auditory'
+                    or name == 'Reading/Writing' or name == 'Kinesthetic'].size() == 4}"
+       th:with="visual=${learningStyle.traits.?[name == 'Visual'][0]},
+                auditory=${learningStyle.traits.?[name == 'Auditory'][0]},
+                reading=${learningStyle.traits.?[name == 'Reading/Writing'][0]},
+                kinesthetic=${learningStyle.traits.?[name == 'Kinesthetic'][0]}">
+    <div class="card" style="margin-top:4mm;">
+      <h3>Visual (charts and images), Auditory (listening and discussion)</h3>
+      <p class="small" style="margin:0;">
+        Visual <strong th:text="${#numbers.formatDecimal(visual.score, 1, 0)} + '%'">0%</strong>
+        &#183;
+        Auditory <strong th:text="${#numbers.formatDecimal(auditory.score, 1, 0)} + '%'">0%</strong>
+      </p>
+    </div>
+    <div class="card" style="margin-top:4mm;">
+      <h3>Reading/Writing (text-based notes), and Kinesthetic (hands-on practice)</h3>
+      <p class="small" style="margin:0;">
+        Reading/Writing <strong th:text="${#numbers.formatDecimal(reading.score, 1, 0)} + '%'">0%</strong>
+        &#183;
+        Kinesthetic <strong th:text="${#numbers.formatDecimal(kinesthetic.score, 1, 0)} + '%'">0%</strong>
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 4. DIMENSION GROUP SECTIONS ==================== -->
+<!-- Theme rotates by group index: every group used to render thm-lime, so this
+     run of pages was the one long stretch of identical colour in the report.
+     RIASEC is skipped here; it prints earlier, next to the interest analysis. -->
+<th:block th:each="g,gi : ${dimensionGroups}" th:if="${g.type != 'RIASEC'}">
+  <div th:replace="~{report/fragments :: dimensionGroupSection(${g}, ${gi.index})}"></div>
+</th:block>
+
+
+<!-- ============ 5. LEGACY TRAIT SECTIONS (personality / behaviour / wellness / learning style) ============ -->
+<!-- Each passes a different `variant` so these six pages read as distinct
+     sections rather than one layout repeated. Same data, different treatment. -->
+<div th:replace="~{report/fragments :: traitSection('Your Personality &amp; Behaviour Profile', 'Overall style: ' + ${personalityType}, ${personality}, 'bars')}"></div>
+<div th:replace="~{report/fragments :: traitSection('How You Learn Best', 'Your Learning Profile', ${learningStyle}, 'tiles')}"></div>
+<div th:replace="~{report/fragments :: traitSection('Emotional Intelligence in Practice', 'How You Understand Feelings', ${emotionalIntelligence}, 'meter')}"></div>
+<div th:replace="~{report/fragments :: traitSection('Communication &amp; Leadership', 'How You Lead and Work With Others', ${communicationLeadership}, 'split')}"></div>
+<div th:replace="~{report/fragments :: traitSection('Behaviour &amp; Work Habits', 'How You Approach Things', ${behaviourAnalysis}, 'compact')}"></div>
+<div th:replace="~{report/fragments :: traitSection('Wellbeing Indicators', 'How You Are Doing', ${mentalWellness}, 'gauge')}"></div>
+
+<!-- ==================== 6. CAREER EXPLORATION ==================== -->
+<div class="section thm-blue">
+  <div class="section-head">
+    <div class="eyebrow">Areas That May Be Worth Exploring</div>
+    <h2>Career Exploration</h2>
+  </div>
+
+  <p class="lead">These are <strong>potential areas to explore</strong> based on your strengths and interests
+     &#8212; not predictions, and not decisions you need to make now.</p>
+
+  <!-- Ranked alignment chart: label, pill bar, value. Draws the same c.score
+       the engine produced; presentation only. -->
+  <div class="subhead">Interest and Ability Alignment</div>
+  <table class="rank">
+    <tr th:each="c,it : ${careers}" th:classappend="${it.index &lt; 3} ? 'top' : ''">
+      <td class="lb" th:text="${c.field}">Field</td>
+      <td>
+        <div class="rbar"><div th:style="'width:' + ${c.score} + '%'"></div></div>
+      </td>
+      <td class="vl" th:text="${#numbers.formatDecimal(c.score, 1, 0)}">0</td>
+    </tr>
+  </table>
+
+  <!-- Top three expanded, each on its own accent card -->
+  <div class="subhead">Your Leading Areas</div>
+  <div th:each="c,it : ${careers}" th:if="${it.index &lt; 3}"
+       class="acard" th:classappend="'acard-' + (${it.index} + 1)">
+    <table style="width:100%;">
+      <tr>
+        <!-- Heading carries the rank only; the match score is not printed beside
+             it, for the same reason as the dimension pages. -->
+        <td><h3 style="margin:0;" th:text="'#' + (${it.index} + 1) + '  ' + ${c.field}">Field</h3></td>
+      </tr>
+    </table>
+    <p class="small" style="margin:2mm 0 0;" th:if="${c.label}" th:text="${c.label}">Why this may suit you</p>
+  </div>
+
+  <div class="card tint" style="margin-top:4mm;" th:if="${careerInterest}">
+    <h3>Why These Areas</h3>
+    <p class="small" style="margin:0;" th:text="${careerInterest.content.status}">Explanation.</p>
+  </div>
+
+  <!-- Cluster detail: what it is, why it surfaced for THIS student, what to explore -->
+  <div th:each="c : ${careerClusters}" class="card" style="margin-top:4mm;">
+    <table style="width:100%;">
+      <tr>
+        <td><h3 style="margin:0;" th:text="${c.field}">Cluster</h3></td>
+        <td class="st" style="text-align:right;width:26mm;">
+          <span th:each="i : ${#numbers.sequence(1, 5)}" class="dot"
+                th:classappend="${i &gt; c.stars} ? 'dot-off' : ''"></span>
+        </td>
+      </tr>
+    </table>
+    <p class="small" style="margin:2mm 0 0;" th:if="${c.whatItIs}" th:text="${c.whatItIs}">-</p>
+    <p class="small" style="margin:2mm 0 0;"><strong>Why this appears. </strong><span th:text="${c.whyItAppears}">-</span></p>
+    <p class="small" style="margin:2mm 0 0;" th:if="${c.exampleRoles}">
+      <strong>Possible areas. </strong><span th:text="${#strings.listJoin(c.exampleRoles, ' &#183; ')}">-</span>
+    </p>
+    <p class="small" style="margin:2mm 0 0;" th:if="${c.subjectsToExplore}">
+      <strong>Subjects to explore. </strong><span th:text="${#strings.listJoin(c.subjectsToExplore, ', ')}">-</span>
+    </p>
+  </div>
+
+  <!-- Stream guidance is gated by AssessmentContext, never by a grade test in this template -->
+  <div th:if="${streamOptions != null and !streamOptions.isEmpty()}">
+    <h3 style="margin-top:7mm;">Academic Stream Exploration</h3>
+    <p class="small muted">These are streams worth looking into, not a decision you have to make from this report.</p>
+    <div th:each="s : ${streamOptions}" class="card" style="margin-top:3mm;">
+      <h3 th:text="${s.name}">Stream</h3>
+      <p class="small" style="margin:0 0 2mm;" th:if="${s.whatItIs}" th:text="${s.whatItIs}">-</p>
+      <p class="small" style="margin:0 0 2mm;"><strong>Why it appears. </strong><span th:text="${s.whyItAppears}">-</span></p>
+      <p class="small" style="margin:0;" th:if="${s.exploreBy}">
+        <strong>Explore it by. </strong><span th:text="${#strings.listJoin(s.exploreBy, '; ')}">-</span>
+      </p>
+    </div>
+  </div>
+  <div th:if="${streamOptions == null or streamOptions.isEmpty()}" class="card tint" style="margin-top:4mm;">
+    <h3>Exploring, Not Deciding</h3>
+    <p class="small" style="margin:0;" th:text="${careerGuidance.roadmap}">Exploration guidance.</p>
+  </div>
+
+
+</div>
+
+<!-- ==================== 7. PERSONAL DEVELOPMENT MAP (SWOT) ==================== -->
+<div class="section thm-violet">
+  <div class="section-head">
+    <div class="eyebrow">Bringing It Together</div>
+    <h2>Your Personal Development Map</h2>
+  </div>
+
+  <table class="swot">
+    <tr>
+      <td class="s">
+        <h4 style="color:#1F6B5E;">Strengths</h4>
+        <div class="small muted" style="margin-bottom:2mm;">What you naturally do well</div>
+        <ul class="tight"><li th:each="s : ${swot.strengths}" th:text="${s}">-</li></ul>
+      </td>
+      <td class="w">
+        <h4 style="color:#8A5A1D;">Development Areas</h4>
+        <div class="small muted" style="margin-bottom:2mm;">What you can improve</div>
+        <ul class="tight"><li th:each="w : ${swot.weaknesses}" th:text="${w}">-</li></ul>
+      </td>
+    </tr>
+    <tr>
+      <td class="o">
+        <h4>Opportunities</h4>
+        <div class="small muted" style="margin-bottom:2mm;">Where your strengths can be used</div>
+        <ul class="tight"><li th:each="o : ${swot.opportunities}" th:text="${o}">-</li></ul>
+      </td>
+      <td class="t">
+        <h4 style="color:#8C302A;">Things to Be Mindful Of</h4>
+        <div class="small muted" style="margin-bottom:2mm;">Worth keeping an eye on</div>
+        <ul class="tight"><li th:each="d : ${swot.development}" th:text="${d}">-</li></ul>
+      </td>
+    </tr>
+  </table>
+
+  <div class="subhead">Your Growth Plan</div>
+  <div class="acard acard-1">
+    <h3>Next 30 Days</h3>
+    <ul class="tight"><li th:each="g : ${developmentPlan.shortTerm}" th:text="${g}">-</li></ul>
+  </div>
+  <div class="acard acard-2">
+    <h3>Next 90 Days</h3>
+    <ul class="tight"><li th:each="g : ${developmentPlan.mediumTerm}" th:text="${g}">-</li></ul>
+  </div>
+  <div class="acard acard-3">
+    <h3>This Year</h3>
+    <ul class="tight"><li th:each="g : ${developmentPlan.longTerm}" th:text="${g}">-</li></ul>
+  </div>
+</div>
+
+<!-- ==================== 8. A NOTE FOR PARENTS ==================== -->
+<div class="section thm-rose">
+  <div class="section-head">
+    <div class="eyebrow">For Families</div>
+    <h2>A Note for Parents</h2>
+  </div>
+
+  <p class="lead" th:text="${parentGuideContent?.intro}">Every child is different.</p>
+
+  <div class="card" th:if="${parentGuideContent != null and parentGuideContent.howToDiscuss != null}">
+    <h3>How to Discuss It</h3>
+    <ul class="tight"><li th:each="p : ${parentGuideContent.howToDiscuss}" th:text="${p}">-</li></ul>
+  </div>
+
+  <table class="two" style="margin-top:4mm;" th:if="${parentGuideContent != null}">
+    <tr>
+      <td><div class="card"><h3>Supporting Strengths</h3>
+        <ul class="tight"><li th:each="p : ${parentGuideContent.supportingStrengths}" th:text="${p}">-</li></ul></div></td>
+      <td><div class="card"><h3>Supporting Development Areas</h3>
+        <ul class="tight"><li th:each="p : ${parentGuideContent.supportingDevelopment}" th:text="${p}">-</li></ul></div></td>
+    </tr>
+  </table>
+
+  <!-- These three blocks used to be forced onto a second page. That was tuned
+       for long content: when the guidance is short it produced two near-empty
+       pages instead of one full one. Let them flow and break naturally. -->
+  <div>
+  <div class="card" style="margin-top:4mm;" th:if="${parentGuideContent != null and parentGuideContent.whatNotToDo != null}">
+    <h3>What to Avoid</h3>
+    <ul class="tight"><li th:each="p : ${parentGuideContent.whatNotToDo}" th:text="${p}">-</li></ul>
+  </div>
+
+  <div class="card tint" style="margin-top:4mm;" th:if="${parentGuideContent?.usingWithSchool}">
+    <h3>Using This With the School</h3>
+    <p class="small" style="margin:0;" th:text="${parentGuideContent.usingWithSchool}">-</p>
+  </div>
+
+  <div class="card" style="margin-top:4mm;">
+    <h3>This Term</h3>
+    <ul class="tight"><li th:each="p : ${developmentPlan.parentActionPlan}" th:text="${p}">-</li></ul>
+  </div>
+  </div>
+</div>
+
+<!-- ==================== 8b. TEACHER & COUNSELLOR GUIDANCE ==================== -->
+<div class="section thm-amber" th:if="${teacherGuideContent != null}">
+  <div class="section-head">
+    <div class="eyebrow">For Educators</div>
+    <h2>Guidance for Teachers &amp; Counsellors</h2>
+  </div>
+
+  <p class="lead" th:text="${teacherGuideContent.intro}">-</p>
+
+  <div class="card" th:if="${teacherGuideContent.classroomSupport != null}">
+    <h3>Classroom Support</h3>
+    <ul class="tight"><li th:each="t : ${teacherGuideContent.classroomSupport}" th:text="${t}">-</li></ul>
+  </div>
+
+  <table class="two" style="margin-top:4mm;">
+    <tr>
+      <td><div class="card"><h3>Observation Points</h3>
+        <ul class="tight"><li th:each="t : ${teacherGuideContent.observationPoints}" th:text="${t}">-</li></ul></div></td>
+      <td><div class="card"><h3>Follow-Up</h3>
+        <ul class="tight"><li th:each="t : ${teacherGuideContent.followUp}" th:text="${t}">-</li></ul></div></td>
+    </tr>
+  </table>
+
+  <div class="card tint" style="margin-top:4mm;">
+    <h3>Suggested Actions This Term</h3>
+    <ul class="tight"><li th:each="t : ${developmentPlan.teacherActionPlan}" th:text="${t}">-</li></ul>
+  </div>
+</div>
+
+<!-- ==================== 8c. COUNSELLOR'S SUMMARY ==================== -->
+<div class="section thm-green" th:if="${synthesis != null and synthesis.counsellorNarrative != null}">
+  <div class="section-head">
+    <div class="eyebrow">Bringing It Together</div>
+    <h2>Counsellor's Summary</h2>
+  </div>
+
+  <div class="callout">
+    <div class="clabel">Counsellor's Observation</div>
+    <p style="margin:0;" th:text="${synthesis.counsellorNarrative}">Counsellor narrative.</p>
+  </div>
+
+  <div class="card" style="margin-top:4mm;" th:if="${counsellorSummary?.overallObservation}">
+    <h3>Additional Observation</h3>
+    <p class="small" style="margin:0;" th:text="${counsellorSummary.overallObservation}">-</p>
+  </div>
+
+  <table class="two" style="margin-top:4mm;" th:if="${counsellorSummary}">
+    <tr>
+      <td><div class="card"><h3>Key Strengths</h3>
+        <ul class="tight"><li th:each="s : ${counsellorSummary.keyStrengths}" th:text="${s}">-</li></ul></div></td>
+      <td><div class="card"><h3>Areas to Improve</h3>
+        <ul class="tight"><li th:each="a : ${counsellorSummary.areasToImprove}" th:text="${a}">-</li></ul></div></td>
+    </tr>
+  </table>
+
+  <div class="signature-row" th:if="${counsellorSummary}">
+    <table>
+      <tr>
+        <td>
+          <div class="sig-label">Counsellor</div>
+          <div class="sig-name" th:text="${counsellorSummary.counsellorName} ?: (${brand.name} ?: 'The Mentalist') + ' Team'">Counsellor</div>
+          <div class="small muted" th:if="${counsellorSummary.designation}" th:text="${counsellorSummary.designation}">Designation</div>
+        </td>
+        <td class="right">
+          <div class="sig-line"></div>
+          <div class="sig-label" style="padding:1.5mm 0 0;">Signature</div>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="2" style="padding-top:4mm;">
+          <span class="sig-label">Date&#160;</span>
+          <span th:text="${counsellorSummary.date}">Date</span>
+        </td>
+      </tr>
+    </table>
+  </div>
+  <div class="signature-after"></div>
+
+  <p class="disclaimer">This report is generated from a psychometric assessment for educational guidance
+     purposes only. It is not a medical or clinical diagnosis and should not be used as the sole basis for
+     major decisions. All information is confidential.</p>
+</div>
+
+<!-- ==================== 9. YOUR NEXT STEPS ==================== -->
+<div class="section thm-navy">
+  <div class="section-head">
+    <div class="eyebrow">Where to Go From Here</div>
+    <h2>Your Next Steps</h2>
+  </div>
+
+  <div th:if="${nextSteps}">
+    <div class="step">
+      <div class="no">01</div>
+      <h4>Build on Your Strengths</h4>
+      <ul class="tight"><li th:each="s : ${nextSteps.buildOnStrengths}" th:text="${s}">-</li></ul>
+    </div>
+    <div class="step">
+      <div class="no">02</div>
+      <h4>Develop One Area at a Time</h4>
+      <ul class="tight"><li th:each="d : ${nextSteps.developAreas}" th:text="${d}">-</li></ul>
+    </div>
+    <div class="step">
+      <div class="no">03</div>
+      <h4>Explore Related Subjects &amp; Activities</h4>
+      <ul class="tight"><li th:each="a : ${nextSteps.practicalActions}" th:text="${a}">-</li></ul>
+    </div>
+  </div>
+
+  <!-- One card rather than four, so this block cannot spill onto a near-empty page -->
+  <div class="card" style="margin-top:4mm;">
+    <h3>Ways to Explore Further</h3>
+    <table class="two">
+      <tr>
+        <td>
+          <h4 class="reslabel">Try Reading</h4>
+          <ul class="tight"><li th:each="b : ${careerGuidance.books}" th:text="${b}">-</li></ul>
+          <h4 class="reslabel">Skills to Build</h4>
+          <ul class="tight"><li th:each="c : ${careerGuidance.skillCourses}" th:text="${c}">-</li></ul>
+        </td>
+        <td>
+          <h4 class="reslabel">Try Taking Part In</h4>
+          <ul class="tight"><li th:each="c : ${careerGuidance.competitions}" th:text="${c}">-</li></ul>
+          <h4 class="reslabel">Learn Online</h4>
+          <ul class="tight"><li th:each="o : ${careerGuidance.onlineLearning}" th:text="${o}">-</li></ul>
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="card tint" th:if="${counsellorSummary}" style="margin-top:4mm;">
+    <table class="two">
+      <tr>
+        <td><h3>Your Key Strengths</h3><ul class="tight"><li th:each="s : ${counsellorSummary.keyStrengths}" th:text="${s}">-</li></ul></td>
+        <td><h3>Worth Working On</h3><ul class="tight"><li th:each="a : ${counsellorSummary.areasToImprove}" th:text="${a}">-</li></ul></td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- ==================== 10. CLOSING ==================== -->
+<div class="closing">
+  <div class="big">YOUR POTENTIAL<br/>IS NOT A SCORE.</div>
+  <div class="sub">It is a starting point for understanding yourself,<br/>
+       exploring possibilities and growing with confidence.</div>
+
+  <img class="closing-logo" th:if="${companyLogo}" th:src="${companyLogo}" alt="Company logo"/>
+  <div class="cover-wordmark" th:unless="${companyLogo}" style="font-size:15pt;margin-top:26mm;"
+       th:text="${brand.name} ?: 'THE MENTALIST'">THE MENTALIST</div>
+
+  <div class="small muted" style="margin-top:6mm;">
+    Report <span th:text="${reportNumber}">-</span>
+    <span th:if="${counsellorSummary}"> &#183; <span th:text="${counsellorSummary.date}">-</span></span>
+  </div>
+
+  <!-- Closing contact line: dropped entirely when nothing is configured -->
+  <div class="small muted" style="margin-top:4mm;" th:if="${brand.hasContact}">
+    <span th:if="${brand.phone}" th:text="${brand.phone}">-</span>
+    <span th:if="${!#strings.isEmpty(brand.phone) and !#strings.isEmpty(brand.email)}"> &#183; </span>
+    <span th:if="${brand.email}" th:text="${brand.email}">-</span>
+    <span th:if="${brand.instagram}"><br/><span th:text="${brand.instagram}">-</span></span>
+  </div>
+</div>
+
+</body>
+</html>
